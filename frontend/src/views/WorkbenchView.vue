@@ -168,6 +168,18 @@ async function submitCreate() {
 async function runAction(action: string, row: EntryRow) {
   errorMessage.value = ''
   try {
+    if (meta.key === 'water_sample' && action === '回填复测') {
+      // 回填需要新读数：先让队员在弹窗里录入，再走与深度复测视图同一套回填规则。
+      const existing = String(row['复测读数NTU'] ?? '').trim()
+      const input = window.prompt('请输入本次复测读数（NTU）', existing)
+      if (input === null) return
+      const value = input.trim()
+      if (!value || !Number.isFinite(Number(value))) {
+        errorMessage.value = '复测读数需为有效数值'
+        return
+      }
+      row['复测读数NTU'] = value
+    }
     const result = await applyAction(meta.key, Number(row.id), action)
     if (!result.ok) throw new Error(result.message)
     await reload()

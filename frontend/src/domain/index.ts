@@ -16,6 +16,8 @@ import * as duplicate from './duplicate'
 import * as blind from './blind'
 import * as borehole from './borehole'
 import * as water_sample from './water_sample'
+import * as water_retest from './water_retest'
+import * as borehole_todo from './borehole_todo'
 import * as gas from './gas'
 import * as geo_desc from './geo_desc'
 
@@ -38,6 +40,8 @@ const DOMAINS = {
   blind,
   borehole,
   water_sample,
+  water_retest,
+  borehole_todo,
   gas,
   geo_desc,
 }

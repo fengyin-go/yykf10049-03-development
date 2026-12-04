@@ -2,9 +2,27 @@ import { MODULE_BY_KEY } from '@/data/modules'
 import { allRows, listRows, resetRows, saveRows } from '@/data/local-store'
 import type { ActionResult, EntryRow, ModuleMeta, OverviewResult, PageResult } from '@/data/types'
 import { domainFor } from '@/domain'
+import {
+  runRetestAction as runRetestFlow,
+  runSampleRetestAction,
+} from '@/api/retest-service'
+import * as retestDomain from '@/domain/water_retest'
 
 // 会写进数据的「往回走」动作：命中就把这条记录标成异常态，看板上能一眼看出来。
 const NEGATIVE_ACTIONS = ['撤回', '撤销', '作废', '拒绝', '驳回', '停用', '忽略', '下线', '回滚']
+
+// 复测全流程走专用领域守卫与待办同步，通用动作仍走元数据口径。
+const RETEST_ACTIONS = new Set([
+  '派发复测',
+  '领取复测',
+  '本次下探',
+  '完成回填',
+  '确认终止',
+  '交还工位',
+])
+// 水样瓶上的复测动作转专用流程，保证同深度多瓶各自独立。
+const SAMPLE_RETEST_ACTIONS = new Set(['发起复测', '回填复测'])
+const BOREHOLE_SPECIAL_ACTIONS = new Set(['孔底更正'])
 
 export function moduleMeta(key: string): ModuleMeta {
   const meta = MODULE_BY_KEY.get(key)
@@ -50,6 +68,15 @@ export function createEntry(key: string, values: Record<string, string>): Action
 
 export function runAction(key: string, id: number, action: string): ActionResult {
   const meta = moduleMeta(key)
+  if (key === retestDomain.MODULE && RETEST_ACTIONS.has(action)) {
+    return runRetestFlow(id, action)
+  }
+  if (key === 'water_sample' && SAMPLE_RETEST_ACTIONS.has(action)) {
+    return runSampleRetestAction(id, action)
+  }
+  if (key === 'borehole' && BOREHOLE_SPECIAL_ACTIONS.has(action)) {
+    return { ok: false, message: '孔底更正请在钻孔视图填写更正后的孔底深度后提交' }
+  }
   const target = domainFor(key).actionTarget(action)
   if (!target) {
     return { ok: false, message: `${meta.entity}没有登记「${action}」这个动作` }
@@ -66,11 +93,12 @@ export function runAction(key: string, id: number, action: string): ActionResult
       return { ok: false, message: hold.message }
     }
   }
-  const lastStatus = meta.statuses[meta.statuses.length - 1]
+  // 终态不再计入待处理；其余（含复测中、待派发、草稿）都还在流程里。
+  const DONE_STATUSES = new Set(['已确认', '已回填', '已撤回', '已终止', '已交还', '已越界', '越界阻塞'])
   const updated: EntryRow = {
     ...rows[index],
     status: target,
-    pending: target !== lastStatus && target !== '已确认',
+    pending: !DONE_STATUSES.has(target),
     abnormal: NEGATIVE_ACTIONS.some((verb) => action.startsWith(verb)),
   }
   const next = [...rows]
